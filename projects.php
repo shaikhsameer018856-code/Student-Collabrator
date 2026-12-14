@@ -1,0 +1,16 @@
+<?php
+require_once __DIR__.'/includes/bootstrap.php'; require_login();
+$projectCategories=app_setting_list($pdo,'project_categories');
+$category=trim($_GET['category']??''); $status=trim($_GET['status']??''); $q=trim($_GET['q']??'');
+$sql="SELECT p.*,u.full_name,(SELECT COUNT(*) FROM project_members WHERE project_id=p.id) members FROM projects p JOIN users u ON u.id=p.owner_id WHERE p.visibility='Public'";
+if(($_SESSION['account_role']??'')!=='Admin')$sql.=" AND p.is_published=1";
+$params=[];
+if($category){$sql.=" AND p.category=?";$params[]=$category;}if($status){$sql.=" AND p.status=?";$params[]=$status;}if($q){$sql.=" AND (p.title LIKE ? OR p.description LIKE ? OR p.skills_required LIKE ?)";$params[]="%$q%";$params[]="%$q%";$params[]="%$q%";}
+$sql.=" ORDER BY p.created_at DESC";$stmt=$pdo->prepare($sql);$stmt->execute($params);$projects=$stmt->fetchAll();
+$pageTitle='Explore projects'; require __DIR__.'/includes/layout-header.php';
+?>
+<div class="app-shell"><?php require __DIR__.'/includes/sidebar.php'; ?><main class="main-shell"><?php require __DIR__.'/includes/workspace-topbar.php'; ?>
+<div class="page-content"><div class="welcome-row"><div><span class="kicker">Project discovery</span><h1>Explore projects</h1></div><a class="btn btn-primary" href="create-project.php"><i class="fa-solid fa-plus"></i> Create project</a></div>
+<form class="filter-bar" method="get"><div class="search-field"><i class="fa-solid fa-magnifying-glass"></i><input name="q" value="<?=e($q)?>" placeholder="Search title, skills, or description"></div><select name="category"><option value="">All categories</option><?php foreach($projectCategories as $v): ?><option value="<?=e($v)?>" <?= $category===$v?'selected':''?>><?=e($v)?></option><?php endforeach;?></select><select name="status"><option value="">All statuses</option><?php foreach(['Idea','Planning','In Progress','Completed','On Hold'] as $v): ?><option value="<?=e($v)?>" <?= $status===$v?'selected':''?>><?=e($v)?></option><?php endforeach;?></select><button class="btn btn-soft" type="submit">Filter</button></form>
+<section class="project-grid"><?php foreach($projects as $p): ?><article class="project-card"><div class="card-cover"><span><?=e(strtoupper(substr($p['category'],0,2)))?></span><b><?=e($p['status'])?></b></div><div class="project-card-body"><div class="project-meta"><span><?=e($p['category'])?></span><small><i class="fa-solid fa-users"></i> <?= (int)$p['members'] ?>/<?= (int)$p['team_size'] ?></small></div><h3><?=e($p['title'])?></h3><p><?=e(mb_substr($p['description'],0,120))?><?=mb_strlen($p['description'])>120?'…':''?></p><div class="tag-row"><?php foreach(array_slice(array_filter(array_map('trim',explode(',',$p['skills_required']??''))),0,3) as $tag): ?><span class="tag"><?=e($tag)?></span><?php endforeach;?></div><div class="card-footer"><span><small>By</small> <?=e($p['full_name'])?></span><a class="btn btn-soft" href="project-details.php?id=<?=$p['id']?>">View project</a></div></div></article><?php endforeach;if(!$projects):?><div class="empty-state span-full"><i class="fa-solid fa-folder-open"></i><h3>No matching projects</h3><p>Try another filter or create a new project.</p></div><?php endif;?></section></div></main></div>
+<?php require __DIR__.'/includes/layout-footer.php'; ?>
